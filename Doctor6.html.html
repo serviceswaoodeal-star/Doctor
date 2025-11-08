@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Direct UPI Pay</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #f0f4f8; padding: 15px; }
+    .container { max-width: 100%; margin: 10px auto; background: white; border-radius: 16px; box-shadow: 0 6px 20px rgba(0,0,0,0.1); overflow: hidden; }
+    .header { background: linear-gradient(135deg, #4facfe, #00f2fe); color: white; padding: 18px; text-align: center; font-size: 22px; font-weight: bold; }
+    .body { padding: 20px; }
+    input, button, select { width: 100%; padding: 14px; margin: 10px 0; border: 1px solid #ddd; border-radius: 10px; font-size: 16px; }
+    button { background: #4361ee; color: white; font-weight: bold; cursor: pointer; border: none; }
+    button:hover { background: #3a56d4; }
+    .pay-btn { background: #06d6a0; }
+    .pay-btn:hover { background: #05b589; }
+    .logout { background: #ef476f; margin-top: 20px; }
+    .vendor-card { background: #f9f9fb; padding: 18px; margin: 15px 0; border-radius: 12px; border: 1px solid #eee; }
+    .hidden { display: none; }
+    .alert { padding: 12px; margin: 10px 0; border-radius: 8px; text-align: center; font-weight: bold; font-size: 15px; }
+    .success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+    .error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+    ul { list-style: none; padding: 0; }
+    li { background: #e6f9f3; padding: 12px; margin: 8px 0; border-radius: 8px; font-size: 15px; }
+    .upi-id { font-family: monospace; font-weight: bold; color: #4361ee; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">Direct UPI Pay</div>
+  <div class="body">
+
+    <!-- Login -->
+    <div id="login" class="page">
+      <h2 style="text-align:center; color:#333;">लॉगिन</h2>
+      <input type="email" id="loginEmail" placeholder="ईमेल" />
+      <input type="password" id="loginPass" placeholder="पासवर्ड" />
+      <button onclick="handleLogin()">लॉगिन</button>
+      <button onclick="showPage('signup')" style="background:#7209b7;">साइन अप</button>
+    </div>
+
+    <!-- Signup -->
+    <div id="signup" class="page hidden">
+      <h2 style="text-align:center; color:#333;">साइन अप</h2>
+      <input type="text" id="regName" placeholder="नाव / दुकान" />
+      <input type="email" id="regEmail" placeholder="ईमेल" />
+      <input type="password" id="regPass" placeholder="पासवर्ड" />
+      <input type="text" id="regUPI" placeholder="UPI ID (उदा. shop@ybl)" />
+      <select id="regRole">
+        <option value="user">ग्राहक</option>
+        <option value="vendor">व्हेंडर</option>
+      </select>
+      <button onclick="handleSignup()">साइन अप</button>
+      <button onclick="showPage('login')">मागे</button>
+    </div>
+
+    <!-- Vendor Dashboard -->
+    <div id="vendor" class="page hidden">
+      <h2>व्हेंडर डॅशबोर्ड</h2>
+      <p><strong id="vendorName"></strong></p>
+      <p><strong>UPI ID:</strong> <span class="upi-id" id="vendorUPI"></span></p>
+      <p style="color:#555; font-size:14px;">ग्राहक तुमचा UPI ID टाकून पैसे पाठवतील.</p>
+      <h3>अलीकडील पेमेंट्स</h3>
+      <ul id="paymentList"><li>कोणतेही नाही</li></ul>
+      <button class="logout" onclick="logout()">लॉगआऊट</button>
+    </div>
+
+    <!-- User Dashboard -->
+    <div id="user" class="page hidden">
+      <h2>व्हेंडर निवडा</h2>
+      <div id="vendorList"></div>
+      <button class="logout" onclick="logout()">लॉगआऊट</button>
+    </div>
+
+    <div id="alert"></div>
+  </div>
+</div>
+
+<script>
+  let currentUser = null;
+  let users = JSON.parse(localStorage.getItem('directpay_users') || '[]');
+  let vendors = JSON.parse(localStorage.getItem('directpay_vendors') || '[]');
+  let payments = JSON.parse(localStorage.getItem('directpay_payments') || '[]');
+
+  function showPage(page) {
+    document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
+    document.getElementById(page).classList.remove('hidden');
+    document.getElementById('alert').innerHTML = '';
+  }
+
+  function handleSignup() {
+    const name = document.getElementById('regName').value.trim();
+    const email = document.getElementById('regEmail').value.trim();
+    const pass = document.getElementById('regPass').value;
+    const upi = document.getElementById('regUPI').value.trim();
+    const role = document.getElementById('regRole').value;
+
+    if (!name || !email || !pass || (role === 'vendor' && !upi)) {
+      return showAlert('सर्व फील्ड भरा! व्हेंडरसाठी UPI ID आवश्यक.', 'error');
+    }
+
+    if (users.find(u => u.email === email)) return showAlert('ईमेल आधीच वापरला आहे!', 'error');
+
+    const user = { name, email, pass, role, upi: role === 'vendor' ? upi : null, id: Date.now() };
+    users.push(user);
+    if (role === 'vendor') vendors.push({ ...user });
+    localStorage.setItem('directpay_users', JSON.stringify(users));
+    localStorage.setItem('directpay_vendors', JSON.stringify(vendors));
+    showAlert('साइन अप यशस्वी!', 'success');
+    setTimeout(() => showPage('login'), 1000);
+  }
+
+  function handleLogin() {
+    const email = document.getElementById('loginEmail').value.trim();
+    const pass = document.getElementById('loginPass').value;
+    const user = users.find(u => u.email === email && u.pass === pass);
+    if (!user) return showAlert('चुकीचा ईमेल किंवा पासवर्ड!', 'error');
+
+    currentUser = user;
+    showPage(user.role);
+    if (user.role === 'vendor') {
+      document.getElementById('vendorName').textContent = user.name;
+      document.getElementById('vendorUPI').textContent = user.upi;
+      loadVendorPayments();
+    } else {
+      loadVendors();
+    }
+  }
+
+  function loadVendors() {
+    const list = document.getElementById('vendorList');
+    list.innerHTML = '';
+    if (vendors.length === 0) {
+      list.innerHTML = '<p style="text-align:center; color:#777;">कोणताही व्हेंडर उपलब्ध नाही.</p>';
+      return;
+    }
+    vendors.forEach(v => {
+      const div = document.createElement('div');
+      div.className = 'vendor-card';
+      div.innerHTML = `
+        <h4>${v.name}</h4>
+        <p><strong>UPI ID:</strong> <span class="upi-id">${v.upi}</span></p>
+        <button class="pay-btn" onclick="payTo('${v.id}')">पैसे पाठवा</button>
+      `;
+      list.appendChild(div);
+    });
+  }
+
+  // डायरेक्ट पेमेंट – कोणताही "tn" (transaction note) नाही → App चे नाव येणार नाही!
+  function payTo(vendorId) {
+    const amount = prompt('रक्कम टाका (₹)', '10');
+    if (!amount || isNaN(amount) || amount <= 0) return showAlert('वैध रक्कम टाका!', 'error');
+
+    const vendor = vendors.find(v => v.id == vendorId);
+    
+    // कोणताही transaction note नाही → PhonePe मध्ये "App चे नाव" येणार नाही!
+    const upiLink = `upi://pay?pa=${vendor.upi}&pn=${encodeURIComponent(vendor.name)}&am=${amount}&cu=INR`;
+
+    // मोबाईलवर डायरेक्ट उघडेल
+    window.location.href = upiLink;
+
+    // रेकॉर्ड (व्हेंडरला दिसेल)
+    payments.push({ 
+      vendorId, 
+      userEmail: currentUser.email, 
+      amount: parseFloat(amount), 
+      time: new Date().toLocaleString()
+    });
+    localStorage.setItem('directpay_payments', JSON.stringify(payments));
+    showAlert('पेमेंट सुरू झाले! पैसे व्हेंडरच्या खात्यात येतील.', 'success');
+  }
+
+  function loadVendorPayments() {
+    const list = document.getElementById('paymentList');
+    list.innerHTML = '';
+    const mine = payments.filter(p => vendors.find(v => v.id == p.vendorId)?.id === currentUser.id);
+    if (mine.length === 0) {
+      list.innerHTML = '<li style="text-align:center; color:#777;">कोणतेही पेमेंट नाही</li>';
+      return;
+    }
+    mine.forEach(p => {
+      const li = document.createElement('li');
+      li.innerHTML = `
+        <strong>₹${p.amount}</strong> - ${p.time}<br>
+        <small>ग्राहक: ${p.userEmail}</small>
+      `;
+      list.appendChild(li);
+    });
+  }
+
+  function logout() {
+    currentUser = null;
+    showPage('login');
+  }
+
+  function showAlert(msg, type) {
+    const a = document.getElementById('alert');
+    a.className = `alert ${type}`;
+    a.innerHTML = msg;
+    setTimeout(() => a.innerHTML = '', 4000);
+  }
+
+  window.onload = () => showPage('login');
+</script>
+
+</body>
+</html>
